@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  # Opt into Node 24 ahead of the June 2026 forced cutover.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  test:
+    name: pytest + ETSI 014 API conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: pytest
+        run: pytest tests/ -v
+      - name: Demo — single span SKR
+        run: python examples/skr_vs_distance.py --max-km 60 --step-km 20
+      - name: Demo — network end-to-end key
+        run: python examples/network_demo.py
+
+  api-smoke:
+    name: ETSI 014 REST server boots and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Boot uvicorn and hit /status
+        run: |
+          uvicorn api.etsi_qkd_014:app --host 127.0.0.1 --port 8000 &
+          UVICORN_PID=$!
+          # Wait for the server to become reachable
+          for i in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:8000/api/v1/keys/siteB-app-01/status > /dev/null; then
+              echo "API is up"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/api/v1/keys/siteB-app-01/status
+          curl -fsS -X POST http://127.0.0.1:8000/api/v1/keys/siteB-app-01/enc_keys \
+               -H 'Content-Type: application/json' \
+               -d '{"number": 2, "size": 256}'
+          kill $UVICORN_PID

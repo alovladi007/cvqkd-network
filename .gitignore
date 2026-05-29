@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.coverage
+htmlcov/
+*.pyc
+.DS_Store
+.vscode/
+.idea/
+*.swp
+# Generated plots
+examples/*.png
+examples/*.svg
